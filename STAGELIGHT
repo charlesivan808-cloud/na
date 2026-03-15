@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Stage Lighting Designer</title>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/controls/TransformControls.js"></script>
+
+<style>
+body{margin:0;background:#111;color:white;font-family:Arial}
+#ui{position:absolute;top:10px;left:10px;background:#222;padding:15px;border-radius:8px;z-index:10;width:220px}
+button,input,select{margin:4px;width:100%}
+#viewport{width:100vw;height:100vh}
+</style>
+
+</head>
+
+<body>
+
+<div id="ui">
+
+<h3>Fixtures</h3>
+<button onclick="addLight()">Add Light</button>
+
+<h3>Audience</h3>
+<button onclick="addAudience()">Add Person</button>
+<button onclick="addAudienceCamera()">Add Audience Camera</button>
+
+<h3>Cast</h3>
+<input id="castName" placeholder="Performer name">
+<button onclick="addCast()">Add Cast</button>
+
+<h3>Lighting</h3>
+<label>Color</label>
+<input type="color" id="color">
+
+<label>Intensity</label>
+<input type="range" id="intensity" min="0" max="5" step="0.1">
+
+<h3>View</h3>
+<button onclick="designerView()">Designer</button>
+<button onclick="audienceView()">Audience</button>
+
+<h3>Presets</h3>
+<input id="presetName" placeholder="Preset">
+<button onclick="savePreset()">Save</button>
+<button onclick="loadPreset()">Load</button>
+
+</div>
+
+<div id="viewport"></div>
+
+<script>
+
+let scene=new THREE.Scene()
+
+let camera=new THREE.PerspectiveCamera(70,window.innerWidth/window.innerHeight,0.1,1000)
+camera.position.set(0,10,20)
+
+let renderer=new THREE.WebGLRenderer({antialias:true})
+renderer.setSize(window.innerWidth,window.innerHeight)
+document.getElementById("viewport").appendChild(renderer.domElement)
+
+let orbit=new THREE.OrbitControls(camera,renderer.domElement)
+
+let transform=new THREE.TransformControls(camera,renderer.domElement)
+scene.add(transform)
+
+let activeCamera=camera
+
+let lights=[]
+let audience=[]
+let cast=[]
+let audienceCameras=[]
+
+scene.add(new THREE.AmbientLight(0xffffff,0.3))
+
+let stage=new THREE.Mesh(
+new THREE.PlaneGeometry(30,20),
+new THREE.MeshStandardMaterial({color:0x444444})
+)
+
+stage.rotation.x=-Math.PI/2
+scene.add(stage)
+
+scene.fog=new THREE.Fog(0x000000,10,60)
+
+function addLight(){
+
+let light=new THREE.SpotLight(0xffffff,2)
+light.angle=0.4
+light.distance=40
+
+light.position.set(Math.random()*10-5,6,Math.random()*10-5)
+
+scene.add(light)
+
+let bulb=new THREE.Mesh(
+new THREE.SphereGeometry(0.2),
+new THREE.MeshBasicMaterial({color:0xffffaa})
+)
+
+light.add(bulb)
+
+lights.push(light)
+
+transform.attach(light)
+
+}
+
+function addAudience(){
+
+let person=new THREE.Mesh(
+new THREE.CylinderGeometry(0.3,0.3,1.6),
+new THREE.MeshStandardMaterial({color:0x3399ff})
+)
+
+person.position.set(Math.random()*12-6,0.8,Math.random()*8)
+
+scene.add(person)
+
+audience.push(person)
+
+transform.attach(person)
+
+}
+
+function addCast(){
+
+let name=document.getElementById("castName").value||"Performer"
+
+let performer=new THREE.Mesh(
+new THREE.CapsuleGeometry(0.35,1.3,4,8),
+new THREE.MeshStandardMaterial({color:0xff9966})
+)
+
+performer.position.set(Math.random()*6-3,1,Math.random()*4-2)
+
+performer.userData.name=name
+
+scene.add(performer)
+
+cast.push(performer)
+
+transform.attach(performer)
+
+}
+
+function addAudienceCamera(){
+
+let cam=new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,0.1,1000)
+
+cam.position.set(Math.random()*10-5,1.6,10)
+
+scene.add(cam)
+
+audienceCameras.push(cam)
+
+transform.attach(cam)
+
+}
+
+function designerView(){
+
+activeCamera=camera
+
+}
+
+function audienceView(){
+
+if(audienceCameras.length>0)
+activeCamera=audienceCameras[0]
+
+}
+
+document.getElementById("color").oninput=e=>{
+
+if(transform.object && transform.object.color)
+transform.object.color.set(e.target.value)
+
+}
+
+document.getElementById("intensity").oninput=e=>{
+
+if(transform.object && transform.object.intensity)
+transform.object.intensity=e.target.value
+
+}
+
+function savePreset(){
+
+let name=document.getElementById("presetName").value
+
+let data={
+lights:lights.map(l=>({x:l.position.x,y:l.position.y,z:l.position.z,color:l.color.getHex(),intensity:l.intensity})),
+cast:cast.map(c=>({x:c.position.x,y:c.position.y,z:c.position.z,name:c.userData.name})),
+audience:audience.map(a=>({x:a.position.x,y:a.position.y,z:a.position.z}))
+}
+
+localStorage.setItem(name,JSON.stringify(data))
+
+}
+
+function loadPreset(){
+
+let name=document.getElementById("presetName").value
+
+let data=JSON.parse(localStorage.getItem(name))
+if(!data)return
+
+lights.forEach(l=>scene.remove(l))
+cast.forEach(c=>scene.remove(c))
+audience.forEach(a=>scene.remove(a))
+
+lights=[]
+cast=[]
+audience=[]
+
+data.lights.forEach(d=>{
+let l=new THREE.SpotLight(d.color,d.intensity)
+l.position.set(d.x,d.y,d.z)
+scene.add(l)
+lights.push(l)
+})
+
+data.cast.forEach(d=>{
+let p=new THREE.Mesh(
+new THREE.CapsuleGeometry(0.35,1.3,4,8),
+new THREE.MeshStandardMaterial({color:0xff9966})
+)
+p.position.set(d.x,d.y,d.z)
+scene.add(p)
+cast.push(p)
+})
+
+data.audience.forEach(d=>{
+let a=new THREE.Mesh(
+new THREE.CylinderGeometry(0.3,0.3,1.6),
+new THREE.MeshStandardMaterial({color:0x3399ff})
+)
+a.position.set(d.x,d.y,d.z)
+scene.add(a)
+audience.push(a)
+})
+
+}
+
+function animate(){
+
+requestAnimationFrame(animate)
+
+renderer.render(scene,activeCamera)
+
+}
+
+animate()
+
+</script>
+
+</body>
+</html>
